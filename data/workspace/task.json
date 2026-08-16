@@ -1,0 +1,42 @@
+{
+  "08c846b4-b9c7-4713-8be7-bfc53687229f": {
+    "id": "08c846b4-b9c7-4713-8be7-bfc53687229f",
+    "title": "Compare AI Language Generation Capabilities",
+    "content": "Compare the language generation capabilities of LangGraph, CrewAI, and AutoGen in terms of fluency, coherence, and diversity.",
+    "metadata": {
+      "status": "todo"
+    },
+    "created_at": "2026-08-15T18:57:43.011580+00:00",
+    "updated_at": "2026-08-15T18:57:43.011592+00:00"
+  },
+  "a4630413-ba20-4af9-a303-c0e460d0eb9c": {
+    "id": "a4630413-ba20-4af9-a303-c0e460d0eb9c",
+    "title": "Analysis of Comparative Results in AutoGen",
+    "content": "",
+    "metadata": {
+      "status": "todo"
+    },
+    "created_at": "2026-08-15T19:00:36.268166+00:00",
+    "updated_at": "2026-08-15T19:00:36.268175+00:00"
+  },
+  "20d9585a-6bb8-4fd9-8ee4-5beb35a3ca7c": {
+    "id": "20d9585a-6bb8-4fd9-8ee4-5beb35a3ca7c",
+    "title": "Compare Multi-Agent Systems",
+    "content": "",
+    "metadata": {
+      "status": "in_progress"
+    },
+    "created_at": "2026-08-15T19:05:54.327050+00:00",
+    "updated_at": "2026-08-15T19:05:54.327083+00:00"
+  },
+  "36ba16ff-e3e4-461e-ae82-6534dd7237b2": {
+    "id": "36ba16ff-e3e4-461e-ae82-6534dd7237b2",
+    "title": "Build Production Multi-Agent System",
+    "content": "",
+    "metadata": {
+      "status": "todo"
+    },
+    "created_at": "2026-08-16T07:50:27.929847+00:00",
+    "updated_at": "2026-08-16T07:50:27.930139+00:00"
+  }
+}

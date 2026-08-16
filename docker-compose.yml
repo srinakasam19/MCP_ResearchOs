@@ -1,0 +1,6 @@
+services:
+  web-mcp: { build: ., command: python -m mcp_servers.web.server, ports: ["8001:8001"] }
+  github-mcp: { build: ., command: python -m mcp_servers.github.server, ports: ["8002:8002"], env_file: .env }
+  knowledge-mcp: { build: ., command: python -m mcp_servers.knowledge.server, ports: ["8003:8003"], volumes: ["./data:/app/data"] }
+  workspace-mcp: { build: ., command: python -m mcp_servers.workspace.server, ports: ["8004:8004"], volumes: ["./data:/app/data"] }
+  api: { build: ., command: uvicorn backend.main:app --host 0.0.0.0 --port 8000, ports: ["8010:8000"], depends_on: [web-mcp,github-mcp,knowledge-mcp,workspace-mcp] }

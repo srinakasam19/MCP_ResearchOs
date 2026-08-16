@@ -1,0 +1,5 @@
+servers:
+  web: { transport: streamable_http, url: http://127.0.0.1:8001/mcp }
+  github: { transport: streamable_http, url: http://127.0.0.1:8002/mcp }
+  knowledge: { transport: streamable_http, url: http://127.0.0.1:8003/mcp }
+  workspace: { transport: streamable_http, url: http://127.0.0.1:8004/mcp }
