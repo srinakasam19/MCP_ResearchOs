@@ -1,6 +1,6 @@
 """Groq-backed LLM client used for planning and report synthesis."""
 from __future__ import annotations
-import json, os
+import asyncio, json, os
 from pathlib import Path
 import httpx
 from dotenv import load_dotenv
@@ -12,7 +12,7 @@ class GroqClient:
         # Clean the key from any accidental spaces added in .env.
         self.groq_api_key = os.getenv("GROQ_API_KEY", "").split("=")[-1].strip(" '\"")
         self.base_url = "https://api.groq.com/openai/v1"
-        self.model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+        self.model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
         # A local or remote model must never block the interactive research flow
         # indefinitely. Callers fall back to deterministic planning/reporting.
         self.timeout = min(float(os.getenv("GROQ_TIMEOUT_SECONDS", "30.0")), 30.0)
@@ -39,28 +39,61 @@ class GroqClient:
     def _extract_content(self, response_data: dict) -> str:
         return response_data["choices"][0]["message"]["content"]
 
+    async def _post_with_retry(self, payload: dict, max_retries: int = 3, base_delay: float = 1.0) -> dict:
+        last_exc: Exception | None = None
+        for attempt in range(max_retries + 1):
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=2.0)) as client:
+                    response = await client.post(
+                        self._get_url(),
+                        headers=self._get_headers(),
+                        json=payload,
+                    )
+                    if response.status_code == 429 or response.status_code >= 500:
+                        if attempt < max_retries:
+                            retry_after = response.headers.get("Retry-After")
+                            delay = float(retry_after) if retry_after and retry_after.isdigit() else base_delay * (2 ** attempt)
+                            await asyncio.sleep(min(delay, 10.0))
+                            continue
+                    response.raise_for_status()
+                    return response.json()
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = exc
+                if attempt < max_retries:
+                    await asyncio.sleep(min(base_delay * (2 ** attempt), 10.0))
+                    continue
+                raise
+            except Exception:
+                raise
+        if last_exc:
+            raise last_exc
+        raise RuntimeError("Groq request failed after retries")
+
     async def json(self, system: str, user: str) -> dict | None:
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=2.0)) as client:
-                response = await client.post(
-                    self._get_url(),
-                    headers=self._get_headers(),
-                    json=self._format_payload(system, user, json_mode=True)
-                )
-                response.raise_for_status()
-                content = self._extract_content(response.json())
-                return json.loads(content)
+            data = await self._post_with_retry(self._format_payload(system, user, json_mode=True))
+            content = self._extract_content(data)
+            return json.loads(content)
         except Exception as e:
             print(f"LLM JSON Error: {e}")
             return None
 
     async def text(self, system: str, user: str) -> str | None:
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=2.0)) as client:
-                response = await client.post(
+            data = await self._post_with_retry(self._format_payload(system, user, json_mode=False))
+            return self._extract_content(data)
+        except Exception as e:
+            print(f"LLM Text Error: {e}")
+            return None
+
+    def text_sync(self, system: str, user: str) -> str | None:
+        """Synchronous text completion for libraries with synchronous hooks."""
+        try:
+            with httpx.Client(timeout=httpx.Timeout(self.timeout, connect=2.0)) as client:
+                response = client.post(
                     self._get_url(),
                     headers=self._get_headers(),
-                    json=self._format_payload(system, user, json_mode=False)
+                    json=self._format_payload(system, user, json_mode=False),
                 )
                 response.raise_for_status()
                 return self._extract_content(response.json())

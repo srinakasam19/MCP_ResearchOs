@@ -1,10 +1,10 @@
 from __future__ import annotations
 from .ollama import GroqClient
 
-# Max chars per evidence item sent to the LLM — keeps payload under 8b model token limit
-_EVIDENCE_TRIM = 600
+# Max chars per evidence item sent to the LLM
+_EVIDENCE_TRIM = 900
 # Max total evidence chars sent in the user message
-_TOTAL_EVIDENCE_TRIM = 6000
+_TOTAL_EVIDENCE_TRIM = 10000
 
 
 def _trim_evidence(evidence: list[dict]) -> list[dict]:
@@ -23,6 +23,8 @@ def _trim_evidence(evidence: list[dict]) -> list[dict]:
 def _detect_question_type(objective: str, entities: list[str]) -> str:
     """Detect the type of question to adapt the report format."""
     obj_lower = objective.lower()
+    if any(w in obj_lower for w in ["design", "architecture", "production-ready", "reference architecture"]):
+        return "architecture"
     if any(w in obj_lower for w in ["compare", "vs", "versus", "difference", "better"]):
         return "comparison"
     if any(w in obj_lower for w in ["how to", "how do", "tutorial", "guide", "setup", "install"]):
@@ -139,7 +141,7 @@ SOURCES
             "",
             f"**Topic:** {objective}",
             "",
-            "No evidence was collected. Possible causes:",
+            "No source evidence was collected, so no comparison or recommendation is available. Possible causes:",
             "",
             "1. MCP servers are not running. Start with: python run_all.py",
             "2. Web search returned no results. Check internet access.",
@@ -151,6 +153,9 @@ SOURCES
         return "\n".join(failure_lines)
 
     question_type = _detect_question_type(objective, entities)
+    plan_qtype = plan.get("question_type", "")
+    required_sections = plan.get("required_sections") or []
+    ambiguity_note = plan.get("ambiguity_note", "")
     fallback = _build_fallback(objective.upper(), evidence, entities)
 
     trimmed = _trim_evidence(evidence)
@@ -161,8 +166,15 @@ SOURCES
 
     entity_list = ", ".join(entities) if entities else "the topics in the question"
 
-    # Build format instructions based on question type
-    if question_type == "comparison":
+    # Build format instructions dynamically from plan.required_sections if provided
+    if required_sections:
+        sec_blocks = "\n\n".join(
+            f"{sec}\n{'\u2500' * 45}\n[Address '{sec}' thoroughly based ONLY on the evidence. Include source URLs where applicable.]"
+            for sec in required_sections
+        )
+        ambiguity_rule = f"\n- AMBIGUITY NOTE: Explicitly address this at the top: {ambiguity_note}" if ambiguity_note else ""
+        format_body = f"{sec_blocks}\n"
+    elif question_type == "comparison":
         format_body = f"""
 Detailed Findings
 {'\u2500' * 18}
@@ -174,9 +186,18 @@ what it is, key features, and best use cases. Base this ONLY on the evidence.]
 COMPARISON
 {'\u2500' * 45}
 
-[Create a comparison table with relevant criteria as rows.
-Use spaces to align columns. Rate as High/Medium/Low based on evidence.
-Choose 5-8 criteria most relevant to {entity_list}.]
+[Create an evidence-backed per-framework feature matrix covering:
+orchestration, MCP (Model Context Protocol), RAG, memory, persistence, HITL, observability, evaluation, scalability.
+Classify each cell ONLY as: Native, Official integration, Third-party integration, Custom implementation, Not documented, or Not verified.
+Framework-specific accuracy rules:
+- AutoGen: If official repo evidence shows archived status, state it is archived, do NOT describe it as actively maintained or recommend it for new production, and mention Microsoft Agent Framework as Microsoft's recommended successor.
+- OpenAI Agents SDK: Verify MCP, sessions, HITL, tracing, and evaluation from official docs; NEVER invent AgentContext or UserProxy.
+- CrewAI: Verify MCP via documented `mcps` capability, memory, knowledge, flows, persistence, and HITL; do NOT claim Redis is a default backend unless confirmed in evidence.
+- LangGraph: Do NOT describe as DAG-only (it supports cyclic stateful graphs); distinguish graph state, checkpointer persistence, long-term memory, LangSmith observability, and separate MCP integration.
+Preserve exact retrieved repository metrics (stars, forks, dates) without rounding or altering.
+Include official documentation and repository URLs (label Official vs Secondary sources).
+Include a "LIMITATIONS & UNVERIFIED CLAIMS" section.
+If recommending a hybrid architecture, explain both the benefit and operational trade-offs.]
 
 
 RECOMMENDATION
@@ -223,6 +244,50 @@ Recommendation
 
 [Clear recommendation with reasoning based on the evidence.]
 """
+    elif question_type == "architecture":
+        format_body = f"""
+Architecture and Component Choices
+{'\u2500' * 45}
+[Summarize core architecture and component choices grounded in evidence.]
+
+Document Ingestion, Chunking, Embeddings & Retrieval
+{'\u2500' * 45}
+[Cover ingestion, chunking, embedding/retrieval comparison, hybrid search, reranking, and query rewriting.]
+
+Multi-Agent, MCP & Hallucination Prevention
+{'\u2500' * 45}
+[Cover multi-agent orchestration, MCP integration, hallucination prevention, source attribution, evaluation strategy, and human approval workflows.]
+
+Trade-offs, Failure Modes & Scalable Reference Architecture
+{'\u2500' * 45}
+[Cover technology trade-offs, failure modes and mitigations, and scalable reference architecture.]
+
+Verified References & Limitations
+{'\u2500' * 45}
+[List clickable source URLs from evidence and explicitly note any unverified areas.]
+"""
+    elif question_type == "architecture":
+        format_body = f"""
+Architecture and Component Choices
+{'\u2500' * 45}
+[Summarize core architecture and component choices grounded in evidence.]
+
+Document Ingestion, Chunking, Embeddings & Retrieval
+{'\u2500' * 45}
+[Cover ingestion, chunking, embedding/retrieval comparison, hybrid search, reranking, and query rewriting.]
+
+Multi-Agent, MCP & Hallucination Prevention
+{'\u2500' * 45}
+[Cover multi-agent orchestration, MCP integration, hallucination prevention, source attribution, evaluation strategy, and human approval workflows.]
+
+Trade-offs, Failure Modes & Scalable Reference Architecture
+{'\u2500' * 45}
+[Cover technology trade-offs, failure modes and mitigations, and scalable reference architecture.]
+
+Verified References & Limitations
+{'\u2500' * 45}
+[List clickable source URLs from evidence and explicitly note any unverified areas.]
+"""
     else:
         # General / explainer
         format_body = f"""
@@ -247,7 +312,8 @@ RULES:
 - Use Unicode box-drawing for borders: \u2554 \u2551 \u255a \u2550 \u2500
 - Base ALL facts on the provided evidence. Do NOT make up information.
 - Focus on answering the user's actual question: {objective}
-- Only discuss: {entity_list}. Do NOT add unrelated topics.
+- Question Category: {plan_qtype or question_type}
+- Only discuss: {entity_list}. Do NOT add unrelated topics (such as MCP, RAG, HITL, or orchestration unless the question asks about them).{ambiguity_rule if required_sections else ""}
 
 FORMAT:
 
@@ -271,4 +337,4 @@ SOURCES
     user_msg = f"User's question: {objective}\n\nEvidence collected:\n{evidence_text}"
 
     generated = await GroqClient().text(prompt, user_msg)
-    return generated if generated and len(generated) > 200 else fallback
+    return generated if generated and len(generated) > 600 else fallback

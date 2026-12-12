@@ -85,57 +85,70 @@ class MCPResearchClient:
     async def discover(self) -> dict:
         output = {}
         for name in self.config:
-            try:
-                # Use a shorter timeout for discovery connect to keep UI responsive
-                if name not in self.sessions:
-                    await self.connect_server(name, timeout=10.0)
-                
-                item = self.sessions.get(name)
-                if not item:
-                    output[name] = {
-                        "status": "unavailable",
-                        "transport": self.config[name]["transport"],
-                        "tools": [],
-                        "resources": [],
-                        "prompts": []
-                    }
-                    continue
-                
-                s = item["session"]
-                tools = await asyncio.wait_for(s.list_tools(), self.timeout)
-                prompts = await asyncio.wait_for(s.list_prompts(), self.timeout)
-                
-                # Retrieve static resources
-                try:
-                    res_list = await asyncio.wait_for(s.list_resources(), self.timeout)
-                    static_res = [{"uriTemplate": str(x.uri), "name": x.name, "description": x.description} for x in getattr(res_list, "resources", [])]
-                except Exception:
-                    static_res = []
-                
-                # Retrieve dynamic resource templates
-                try:
-                    tpl_list = await asyncio.wait_for(s.list_resource_templates(), self.timeout)
-                    template_res = [{"uriTemplate": x.uriTemplate, "name": x.name, "description": x.description} for x in getattr(tpl_list, "resourceTemplates", [])]
-                except Exception:
-                    template_res = []
-                
-                all_resources = static_res + template_res
-                
+            cfg = self.config.get(name)
+            if not cfg or cfg.get("transport") != "streamable_http":
                 output[name] = {
-                    "status": "connected",
-                    "transport": self.config[name]["transport"],
-                    "tools": [{"name": x.name, "description": x.description, "inputSchema": x.inputSchema} for x in tools.tools],
-                    "resources": all_resources,
-                    "prompts": [{"name": x.name, "description": x.description, "arguments": [a.model_dump() for a in (x.arguments or [])]} for x in prompts.prompts]
-                }
-            except Exception as e:
-                output[name] = {
-                    "status": "error",
-                    "error": self._safe_error(e),
+                    "status": "unavailable",
+                    "transport": cfg.get("transport") if cfg else "unknown",
                     "tools": [],
                     "resources": [],
                     "prompts": []
                 }
+                continue
+
+            stack = AsyncExitStack()
+            start = asyncio.get_running_loop().time()
+            try:
+                async def _connect_and_list():
+                    read, write, _ = await stack.enter_async_context(streamable_http_client(cfg["url"]))
+                    s = await stack.enter_async_context(ClientSession(read, write))
+                    await s.initialize()
+                    tools = await s.list_tools()
+                    prompts = await s.list_prompts()
+                    try:
+                        res_list = await s.list_resources()
+                        static_res = [{"uriTemplate": str(x.uri), "name": x.name, "description": x.description} for x in getattr(res_list, "resources", [])]
+                    except Exception:
+                        static_res = []
+                    try:
+                        tpl_list = await s.list_resource_templates()
+                        template_res = [{"uriTemplate": x.uriTemplate, "name": x.name, "description": x.description} for x in getattr(tpl_list, "resourceTemplates", [])]
+                    except Exception:
+                        template_res = []
+                    return tools, prompts, static_res + template_res
+
+                tools, prompts, all_resources = await asyncio.wait_for(_connect_and_list(), min(self.timeout, 10.0))
+                output[name] = {
+                    "status": "connected",
+                    "transport": cfg["transport"],
+                    "tools": [{"name": x.name, "description": x.description, "inputSchema": x.inputSchema} for x in tools.tools],
+                    "resources": all_resources,
+                    "prompts": [{"name": x.name, "description": x.description, "arguments": [a.model_dump() for a in (x.arguments or [])]} for x in prompts.prompts]
+                }
+            except BaseException as e:
+                duration = int((asyncio.get_running_loop().time() - start) * 1000)
+                err_msg = self._safe_error(e)
+                self.trace.add(
+                    server=name,
+                    tool="connect",
+                    arguments_summary="",
+                    duration_ms=duration,
+                    status="error",
+                    error=err_msg
+                )
+                output[name] = {
+                    "status": "unavailable",
+                    "transport": cfg["transport"],
+                    "error": err_msg,
+                    "tools": [],
+                    "resources": [],
+                    "prompts": []
+                }
+            finally:
+                try:
+                    await stack.aclose()
+                except BaseException:
+                    pass
         return output
 
     def _lock_for(self, server: str) -> asyncio.Lock:
@@ -169,20 +182,34 @@ class MCPResearchClient:
             return await self.connect_server(server)
 
     async def call_tool(self, server: str, tool: str, arguments: dict[str, Any]) -> dict:
-        # Use a generous call timeout — the GitHub API itself can take several
-        # seconds, and the old value was being consumed by reconnect overhead.
         call_timeout = max(self.timeout, 30)
         start = asyncio.get_running_loop().time()
-        try:
-            if not await self._ensure_session(server):
-                raise RuntimeError("MCP server unavailable")
+        cfg = self.config.get(server)
+        if not cfg or cfg.get("transport") != "streamable_http":
+            err = "MCP server unavailable"
+            self.trace.add(
+                server=server,
+                tool=tool,
+                arguments_summary=str(arguments)[:240],
+                duration_ms=0,
+                status="error",
+                error=err,
+            )
+            return {"error": err}
 
-            s = self.sessions[server]["session"]
-            result = await asyncio.wait_for(s.call_tool(tool, arguments), call_timeout)
+        stack = AsyncExitStack()
+        try:
+            async def _invoke():
+                read, write, _ = await stack.enter_async_context(streamable_http_client(cfg["url"]))
+                s = await stack.enter_async_context(ClientSession(read, write))
+                await s.initialize()
+                return await s.call_tool(tool, arguments)
+
+            result = await asyncio.wait_for(_invoke(), call_timeout)
             content = [getattr(x, "text", str(x)) for x in result.content]
             if getattr(result, "isError", False):
                 raise RuntimeError("; ".join(content))
-            
+
             data = {"content": content, "structured_content": getattr(result, "structuredContent", None)}
             self.trace.add(
                 server=server,
@@ -190,19 +217,25 @@ class MCPResearchClient:
                 arguments_summary=str(arguments)[:240],
                 duration_ms=int((asyncio.get_running_loop().time() - start) * 1000),
                 status="success",
-                result_summary=(content[0] if content else "success")[:240]
+                result_summary=(content[0] if content else "success")[:240],
             )
             return data
-        except Exception as e:
+        except BaseException as e:
+            err = self._safe_error(e)
             self.trace.add(
                 server=server,
                 tool=tool,
                 arguments_summary=str(arguments)[:240],
                 duration_ms=int((asyncio.get_running_loop().time() - start) * 1000),
                 status="error",
-                error=self._safe_error(e)
+                error=err,
             )
-            return {"error": self._safe_error(e)}
+            return {"error": err}
+        finally:
+            try:
+                await stack.aclose()
+            except BaseException:
+                pass
 
     async def read_resource(self, server: str, uri: str) -> dict:
         try:

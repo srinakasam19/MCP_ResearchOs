@@ -4,3 +4,16 @@ __pycache__/
 .pytest_cache/
 *.pyc
 node_modules/
+
+# Temporary test and evaluation data
+.pytest-*/
+.deepeval/
+mcp_researchos.egg-info/
+
+# Generated application data
+data/evaluations/
+data/rag_index/
+data/research_history/
+
+# Local scratch files
+scratch.txt
