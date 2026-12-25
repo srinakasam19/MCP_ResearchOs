@@ -311,3 +311,11 @@ async def get_evaluation(run_id: str):
     data["filename"] = target.name
     data["status"] = _eval_status(data.get("metrics", {}))
     return data
+
+
+from pathlib import Path as _Path
+from fastapi.staticfiles import StaticFiles as _StaticFiles
+
+_dist_dir = _Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if _dist_dir.exists():
+    app.mount("/", _StaticFiles(directory=str(_dist_dir), html=True), name="frontend")

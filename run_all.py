@@ -62,6 +62,9 @@ SERVICES = {
     }
 }
 
+if os.getenv("PORT") or os.getenv("RENDER"):
+    SERVICES.pop("Frontend", None)
+
 running_processes = {}
 
 def is_port_in_use(port):
