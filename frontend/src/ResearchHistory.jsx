@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 export default function ResearchHistory({ apiBase }) {
   const [sessions, setSessions] = useState([]);
@@ -8,6 +8,7 @@ export default function ResearchHistory({ apiBase }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const reportRef = useRef(null);
 
   const loadHistory = async () => {
     setLoading(true);
@@ -36,6 +37,7 @@ export default function ResearchHistory({ apiBase }) {
       const res = await fetch(`${apiBase}/api/research/${encodeURIComponent(id)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setSelected(await res.json());
+      setTimeout(() => reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       setError(`Failed to load research ${id}: ${e.message}`);
     } finally {
@@ -68,7 +70,7 @@ export default function ResearchHistory({ apiBase }) {
         </div>
       )}
 
-      <section className="eval-section">
+      <section className="eval-section" ref={reportRef}>
         <div className="eval-filters">
           <input
             placeholder="Search by research topic or ID..."
@@ -121,7 +123,7 @@ export default function ResearchHistory({ apiBase }) {
         )}
       </section>
 
-      <section className="eval-section">
+      <section className="eval-section" ref={reportRef}>
         <div className="eval-row-between">
           <h3>{selected ? `Report: ${selected.topic}` : 'Selected Research Report'}</h3>
           {selected && (
