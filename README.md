@@ -41,7 +41,7 @@ uvicorn backend.main:app --reload --port 8015
 npm run dev --prefix frontend
 ```
 
-<img width="1273" height="855" alt="image" src="https://github.com/user-attachments/assets/8aab6169-7e24-4a67-a48e-f6c4201f9dbd" />
+
 
 ---
 
