@@ -202,9 +202,32 @@ function App() {
 
 function RootApp() {
   const [view, setView] = useState('research');
+  const [uploadMsg, setUploadMsg] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  const handleUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadMsg('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`${API}/api/documents/upload`, { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      setUploadMsg(`Indexed: ${data.filename}`);
+    } catch (err) {
+      setUploadMsg(`Upload failed: ${err.message}`);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
   return (
     <div>
-      <div className="top-nav-bar">
+      <div className="top-nav-bar" style={{ alignItems: 'center' }}>
         <button className={view === 'research' ? 'nav-tab active' : 'nav-tab'} onClick={() => setView('research')}>
           Research Workspace
         </button>
@@ -214,6 +237,11 @@ function RootApp() {
         <button className={view === 'evaluation' ? 'nav-tab active' : 'nav-tab'} onClick={() => setView('evaluation')}>
           Evaluation Dashboard
         </button>
+        <label className="nav-tab" style={{ marginLeft: 'auto', cursor: 'pointer' }}>
+          {uploading ? 'Indexing...' : 'Upload Doc (PDF/MD/TXT)'}
+          <input type="file" accept=".pdf,.md,.txt" onChange={handleUpload} style={{ display: 'none' }} disabled={uploading} />
+        </label>
+        {uploadMsg && <span style={{ fontSize: '0.82rem', color: uploadMsg.startsWith('Indexed') ? '#6ee7b7' : '#fca5a5' }}>{uploadMsg}</span>}
       </div>
       {view === 'research' ? <App /> : view === 'history' ? <ResearchHistory apiBase={API} /> : <EvaluationDashboard apiBase={API} />}
     </div>
