@@ -2,7 +2,7 @@ from __future__ import annotations
 import asyncio
 import os, uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from prometheus_client import Counter, Histogram, generate_latest
@@ -293,6 +293,27 @@ async def list_evaluations():
         except Exception as exc:
             errors.append({"filename": p.name, "error": str(exc)})
     return {"runs": runs, "errors": errors}
+
+
+@app.post("/api/documents/upload")
+async def upload_document(file: UploadFile = File(...)):
+    import re
+    from pathlib import Path
+    filename = Path(file.filename or "").name
+    ext = Path(filename).suffix.lower()
+    if ext not in {".pdf", ".md", ".txt"}:
+        raise HTTPException(400, "Only .pdf, .md, and .txt files are supported")
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(filename).stem).strip("_") or "document"
+    safe_name = f"{stem}{ext}"
+    docs_dir = Path(os.getenv("DATA_DIR", "data")).resolve() / "documents"
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    target = docs_dir / safe_name
+    target.write_bytes(await file.read())
+    async with MCPResearchClient(timeout=MCP_TIMEOUT) as client:
+        res = await client.call_tool("knowledge", "ingest_document", {"document_id": stem})
+    if "error" in res:
+        raise HTTPException(502, f"Ingestion failed: {res['error']}")
+    return {"filename": safe_name, "document_id": stem, "ingestion": res.get("content", [])}
 
 
 @app.get("/api/evaluations/{run_id}")
