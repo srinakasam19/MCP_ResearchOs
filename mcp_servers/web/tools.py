@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 import re
 import urllib.parse
 from datetime import datetime, timezone
@@ -61,12 +62,38 @@ class YahooProvider(WebProvider):
             r = await c.get(url); r.raise_for_status()
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))[:30000]
 
+class TavilyProvider(WebProvider):
+    async def search(self, query: str, news: bool = False) -> list[dict]:
+        api_key = os.getenv("TAVILY_API_KEY", "").strip()
+        if not api_key:
+            return []
+        payload = {
+            "api_key": api_key,
+            "query": query,
+            "topic": "news" if news else "general",
+            "max_results": 8,
+        }
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.post("https://api.tavily.com/search", json=payload)
+            r.raise_for_status()
+            rows = r.json().get("results", [])
+        return [{"url": x.get("url", ""), "title": x.get("title", ""), "snippet": x.get("content", "")[:500]} for x in rows]
+
+
 class RobustWebProvider(WebProvider):
     def __init__(self):
+        self.tavily = TavilyProvider()
         self.ddg = DuckDuckGoProvider()
         self.yahoo = YahooProvider()
 
     async def search(self, query: str, news: bool = False) -> list[dict]:
+        try:
+            results = await self.tavily.search(query, news)
+            if results:
+                return results
+        except Exception:
+            pass
+
         try:
             results = await self.ddg.search(query, news)
             if results:
