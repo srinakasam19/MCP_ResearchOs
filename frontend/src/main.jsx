@@ -4,7 +4,7 @@ import './style.css';
 import EvaluationDashboard from './EvaluationDashboard.jsx';
 import ResearchHistory from './ResearchHistory.jsx';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8015';
+const API = import.meta.env.VITE_API_URL || (window.location.port === '5173' ? 'http://localhost:8015' : '');
 
 const AGENTS = [
   ['planner', 'Planner Agent', 'Shapes the research plan and routes work.'],
