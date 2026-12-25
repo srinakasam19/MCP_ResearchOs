@@ -186,18 +186,11 @@ what it is, key features, and best use cases. Base this ONLY on the evidence.]
 COMPARISON
 {'\u2500' * 45}
 
-[Create an evidence-backed per-framework feature matrix covering:
-orchestration, MCP (Model Context Protocol), RAG, memory, persistence, HITL, observability, evaluation, scalability.
-Classify each cell ONLY as: Native, Official integration, Third-party integration, Custom implementation, Not documented, or Not verified.
-Framework-specific accuracy rules:
-- AutoGen: If official repo evidence shows archived status, state it is archived, do NOT describe it as actively maintained or recommend it for new production, and mention Microsoft Agent Framework as Microsoft's recommended successor.
-- OpenAI Agents SDK: Verify MCP, sessions, HITL, tracing, and evaluation from official docs; NEVER invent AgentContext or UserProxy.
-- CrewAI: Verify MCP via documented `mcps` capability, memory, knowledge, flows, persistence, and HITL; do NOT claim Redis is a default backend unless confirmed in evidence.
-- LangGraph: Do NOT describe as DAG-only (it supports cyclic stateful graphs); distinguish graph state, checkpointer persistence, long-term memory, LangSmith observability, and separate MCP integration.
-Preserve exact retrieved repository metrics (stars, forks, dates) without rounding or altering.
+[Create an evidence-backed comparison table with 5-8 criteria relevant to {entity_list}.
+Do NOT inject unrelated framework criteria (such as MCP, RAG, HITL, or orchestration) unless {entity_list} are agent frameworks or the user asked about them.
+Never invent repository metrics (stars, forks, releases); only state metrics present in the evidence.
 Include official documentation and repository URLs (label Official vs Secondary sources).
-Include a "LIMITATIONS & UNVERIFIED CLAIMS" section.
-If recommending a hybrid architecture, explain both the benefit and operational trade-offs.]
+Include a "LIMITATIONS & UNVERIFIED CLAIMS" section.]
 
 
 RECOMMENDATION

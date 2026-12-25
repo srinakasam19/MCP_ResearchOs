@@ -48,7 +48,8 @@ def _repo(row: dict) -> dict:
             "updated_at",
             "created_at",
             "default_branch",
-            "license"
+            "license",
+            "archived"
         ]
     }
 
