@@ -79,7 +79,7 @@ def is_port_in_use(port):
         except OSError:
             return False
 
-def wait_for_port(name, port, timeout=20):
+def wait_for_port(name, port, timeout=60):
     """Wait until a launched service is actually accepting connections."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
