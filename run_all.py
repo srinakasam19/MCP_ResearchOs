@@ -45,8 +45,12 @@ SERVICES = {
         "color": "\033[96m",  # Cyan
     },
     "Backend": {
-        "cmd": [sys.executable, "-m", "uvicorn", "backend.main:app", "--reload", "--port", "8015"],
-        "port": 8015,
+        "cmd": [
+            sys.executable, "-m", "uvicorn", "backend.main:app",
+            "--host", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1",
+            "--port", os.getenv("PORT", "8015"),
+        ],
+        "port": int(os.getenv("PORT", "8015")),
         "color": "\033[93m",  # Yellow
     },
     "Frontend": {
